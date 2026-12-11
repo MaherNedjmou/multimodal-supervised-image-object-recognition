@@ -1,99 +1,132 @@
 
 # Multimodal-Supervised Image Object Recognition
 
-A multi-label image object recognition project leveraging textual descriptions (captions) and visual features to train an image classification model using the Flickr8k dataset.
+A multi-label image object recognition project that uses natural-language captions as semantic supervision to train a visual recognition model.
 
-The project explores how natural-language captions can provide semantic supervision for recognizing multiple objects in images.
+The project explores how textual descriptions associated with images can be transformed into multi-label targets, allowing a deep learning model to recognize multiple object categories directly from images.
+
+<p align="center">
+  <img src="assets/late_fusion.png" width="40%" alt="Image and text pipelines aligned through shared object labels">
+</p>
 
 ## Project Overview
 
-Images often contain multiple objects, making single-label classification insufficient for representing their visual content.
+Real-world images often contain multiple objects, making single-label classification insufficient to represent their visual content.
 
-This project uses captions associated with images to extract object-related information and construct multi-label targets. These targets are then used to train a ResNet-50-based image recognition model.
+This project addresses multi-label image classification using the **Flickr8k dataset**, which provides five natural-language captions for each image.
 
-The approach combines two modalities during the training pipeline:
+Instead of manually annotating objects, the captions are processed using NLP techniques to extract object-related nouns. These extracted objects are then converted into multi-hot label vectors and used to supervise a ResNet-50-based image classification model.
 
-- **Text:** Natural-language captions provide semantic supervision through object noun extraction.
-- **Images:** Visual features are learned using a pretrained ResNet-50 backbone.
+The project uses two modalities during the training pipeline:
 
-The resulting model predicts multiple object categories directly from an input image.
+- **Text modality:** Captions provide semantic information and are used to construct object labels.
+- **Visual modality:** Images are processed by a pretrained ResNet-50 backbone to learn visual representations.
+
+The final model performs image-only inference, predicting multiple object categories from an input image without requiring captions.
 
 ## Project Resources
 
-- **Original Kaggle Notebook:** [Multimodal-Supervised Image Object Recognition](https://www.kaggle.com/code/mahernedjmou/multimodal-supervised-image-object-recognition)
+- **Kaggle Notebook:** [Multimodal-Supervised Image Object Recognition](https://www.kaggle.com/code/mahernedjmou/multimodal-supervised-image-object-recognition)
 - **Dataset:** [Flickr8k Dataset](https://www.kaggle.com/datasets/adityajn105/flickr8k)
 
 ## Dataset
 
-The project uses the Flickr8k dataset, which contains images paired with five natural-language captions per image.
+The project uses the Flickr8k dataset, containing approximately 8,000 images, each associated with five descriptive captions.
 
-Captions are grouped by image and processed using spaCy to extract noun lemmas.
-
-These nouns are used to construct multi-hot label vectors representing the objects associated with each image.
+Each image is paired with its captions, which provide contextual information about the objects and scenes it contains.
 
 ### Label Construction
 
+The text-processing pipeline follows these steps:
+
 1. Group the five captions belonging to each image.
-2. Process captions using spaCy.
-3. Extract and lemmatize nouns.
-4. Select object categories based on a minimum frequency threshold.
-5. Convert the extracted objects into multi-hot encoded labels.
+2. Apply NLP preprocessing using spaCy.
+3. Extract nouns and their lemmas.
+4. Build an object vocabulary using a minimum frequency threshold.
+5. Convert the extracted objects into multi-hot encoded label vectors.
+
+<p align="center">
+  <img src="assets/text_pipeline.png" width="100%" alt="Caption processing and multi-hot label construction pipeline">
+</p>
 
 The resulting vocabulary contains **145 object classes**.
 
-Each image is represented by a multi-label vector where:
-- `1` indicates the presence of an object label.
-- `0` indicates its absence.
+Each image is represented by a multi-label vector:
+
+- `1` indicates that an object category is present in the extracted captions.
+- `0` indicates that the category is not present in the extracted captions.
 
 ## Methodology
 
-### 1. Text Processing
+### 1. Text Processing Pipeline
+
+The text pipeline transforms image captions into semantic supervision:
 
 - Caption aggregation per image.
 - Tokenization and noun extraction using spaCy.
 - Lemmatization to reduce duplicate word forms.
-- Multi-label target construction.
+- Frequency-based vocabulary construction.
+- Multi-label target generation.
 
-### 2. Image Preprocessing
+### 2. Image Processing Pipeline
 
-- Resize images to 224 × 224 pixels.
+Images are preprocessed before being passed to the visual model:
+
+- Resize images to `224 × 224` pixels.
 - Normalize using ImageNet mean and standard deviation.
 - Convert images into tensors.
 
 ### 3. Model Architecture
 
-The visual recognition model uses a pretrained ResNet-50 backbone with a custom classification head.
+The visual recognition model uses a pretrained **ResNet-50** backbone with a custom classification head.
 
-**Transfer Learning:**
+<p align="center">
+  <img src="assets/image_pipeline.png" width="50%" alt="Image preprocessing and ResNet-50 classification pipeline">
+</p>
+
+**Transfer Learning**
+
 - Pretrained ResNet-50 weights.
-- Frozen earlier backbone layers.
-- Final ResNet block (`layer4`) fine-tuned.
+- Earlier backbone layers are frozen.
+- The final ResNet block (`layer4`) is fine-tuned.
 
-**Classification Head:**
+**Custom Classification Head**
 
-- Linear: 2048 → 1024
-- ReLU activation
-- Dropout: 0.4
-- Linear: 1024 → 145
+| Layer | Configuration |
+|---|---|
+| Linear | 2048 → 1024 |
+| Activation | ReLU |
+| Regularization | Dropout (0.4) |
+| Output | Linear (1024 → 145) |
+
+The model produces one logit for each object category. A sigmoid activation converts these logits into independent class probabilities.
 
 ### 4. Training Configuration
 
-- Loss Function: Binary Cross-Entropy with Logits (`BCEWithLogitsLoss`)
-- Class Imbalance Handling: Positive class weighting
-- Optimizer: Adam
-- Learning Rate: 0.0001
-- Maximum Epochs: 10
-- Early Stopping: Enabled
-- Dataset Split:
-  - 70% Training
-  - 15% Validation
-  - 15% Testing
+| Parameter | Configuration |
+|---|---|
+| Loss Function | `BCEWithLogitsLoss` |
+| Class Imbalance Handling | Positive class weighting |
+| Optimizer | Adam |
+| Learning Rate | 0.0001 |
+| Maximum Epochs | 10 |
+| Early Stopping | Enabled |
+| Batch Input Size | 224 × 224 images |
+| Number of Classes | 145 |
+
+**Dataset Split**
+
+- 70% Training
+- 15% Validation
+- 15% Testing
 
 ### 5. Threshold Optimization
 
-Instead of using the default classification threshold of 0.5, the project searches for an optimal threshold using validation data.
+For multi-label classification, the default probability threshold of `0.5` may not provide the best results, particularly when the classes are imbalanced.
 
-The threshold is selected to maximize the sample-averaged F1-score.
+Therefore, the project searches for an optimal classification threshold using the validation set.
+
+The selected threshold maximizes the sample-averaged F1-score and is then kept fixed during final test evaluation.
 
 ## Results
 
@@ -101,61 +134,45 @@ The final model was evaluated on the held-out test set.
 
 | Metric | Result |
 |---|---:|
-| Test F1-score (samples average) | 0.4614 |
-| Classification threshold | 0.20 |
-| Number of object classes | 145 |
+| Test F1-score (samples average) | **0.4614** |
+| Classification Threshold | **0.20** |
+| Number of Object Classes | **145** |
 
-The classification threshold was selected using validation data and kept fixed during final test evaluation.
+The threshold was selected using validation data, without using the test set for threshold optimization.
 
 ## Inference
 
-The trained model performs image-only inference.
+After training, the model can be used to recognize objects in previously unseen images.
 
-Given a new image:
+The inference process is entirely image-based:
 
-1. Load and preprocess the image.
+1. Load and preprocess the input image.
 2. Extract visual features using ResNet-50.
 3. Generate class logits.
-4. Apply sigmoid to obtain probabilities.
+4. Apply sigmoid to obtain class probabilities.
 5. Apply the optimized classification threshold.
-6. Return the detected object categories.
+6. Return the predicted object categories.
 
-## Important Note on the Multimodal Approach
+### Prediction Examples
 
-Text and image modalities contribute to different stages of this project.
+The following examples demonstrate the model's predictions on images outside the training pipeline.
 
-Captions are used to construct semantic multi-label supervision, while the final ResNet-50 model learns to predict those labels from images.
+<p align="center">
+  <img src="assets/inference_examples.png" width="100%" alt="Object recognition predictions on unseen images">
+</p>
 
-The experimental text-encoding components in the notebook are not integrated into the final prediction model. Therefore, the approach is multimodal-supervised rather than a jointly trained image-text feature-fusion architecture.
+## Understanding the Multimodal Approach
 
-## Limitations
+Although the project uses both textual and visual information, the two modalities are not combined through joint feature-level fusion in the final model.
 
-- Caption-derived labels are weak supervision and may not perfectly represent all objects visually present in an image.
-- Objects not mentioned in captions may be missing from the generated labels.
-- The minimum frequency threshold excludes rare object categories.
-- The model's performance depends on the quality of the extracted labels and the selected classification threshold.
-- The final inference model relies on visual information only.
+Instead:
 
-## Future Improvements
+- Captions are processed to construct semantic multi-label supervision.
+- Images are used to train the ResNet-50 visual classifier.
+- Both modalities are aligned through a shared object vocabulary.
+- During inference, only the image is required.
 
-- Explore actual image-text feature fusion architectures.
-- Experiment with alternative pretrained vision backbones.
-- Improve caption-based object extraction and label quality.
-- Investigate more advanced multi-label classification strategies.
-- Improve performance on rare object categories.
-
-## Technologies
-
-- Python
-- PyTorch
-- Torchvision
-- ResNet-50
-- spaCy
-- NumPy
-- Pandas
-- Scikit-learn
-- Matplotlib
-- Flickr8k
+This makes the approach a **multimodal-supervised learning strategy**, where textual information guides visual learning without being required at prediction time.
 
 ## Author
 
